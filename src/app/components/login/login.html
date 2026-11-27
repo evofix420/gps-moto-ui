@@ -1,0 +1,41 @@
+<div class="login-container">
+  <div class="login-card">
+    <div class="brand-header">
+      <div class="logo-badge">MEV</div>
+      <h1>MOVIL EVOLUTION <span>GPS</span></h1>
+      <p>Plataforma Satelital y Antirrobo para Motocicletas</p>
+    </div>
+
+    <form (ngSubmit)="onSubmit()">
+      <div class="form-group">
+        <label>Correo Electrónico</label>
+        <input
+          type="email"
+          [(ngModel)]="email"
+          name="email"
+          placeholder="admin@movilevolution.com"
+          required
+        />
+      </div>
+
+      <div class="form-group">
+        <label>Contraseña</label>
+        <input
+          type="password"
+          [(ngModel)]="password"
+          name="password"
+          placeholder="••••••••••••"
+          required
+        />
+      </div>
+
+      @if (errorMsg()) {
+        <div class="alert-error">{{ errorMsg() }}</div>
+      }
+
+      <button type="submit" class="btn-primary" [disabled]="cargando()">
+        {{ cargando() ? 'CONECTANDO...' : 'INICIAR SESIÓN' }}
+      </button>
+    </form>
+  </div>
+</div>
