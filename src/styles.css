@@ -64,3 +64,8 @@ input, select, textarea, button {
   color: #94A3B8 !important;
   font-size: 10px !important;
 }
+
+/* Filtro modo oscuro nativo sobre OpenStreetMap gratuito (sin API key) */
+.leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}
