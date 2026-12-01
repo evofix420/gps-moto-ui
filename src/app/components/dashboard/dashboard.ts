@@ -22,6 +22,7 @@ export interface MotoUnidad {
   placa: string;
   modelo?: string;
   telegram_chat_id?: string;
+  usuario_id?: number | null;
   latitud: number;
   longitud: number;
   velocidad: number;
@@ -32,6 +33,14 @@ export interface MotoUnidad {
   impacto_detectado?: boolean;
   ultima_actualizacion?: string;
   en_linea?: boolean;
+}
+
+export interface UsuarioSistema {
+  id: number;
+  nombre: string;
+  email: string;
+  rol: string;
+  activo?: boolean;
 }
 
 @Component({
@@ -48,28 +57,48 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   private router = inject(Router);
   private apiUrl = environment.apiUrl;
 
-  // Signals de estado de datos
+  // Datos principales
   unidades = signal<MotoUnidad[]>([]);
+  usuarios = signal<UsuarioSistema[]>([]);
+  usuarioActual = signal<UsuarioSistema | null>(null);
   unidadSeleccionada = signal<MotoUnidad | null>(null);
+
+  // Filtros y estados
   filtroBusqueda = signal<string>('');
   cargando = signal<boolean>(false);
   procesandoComando = signal<boolean>(false);
   guardandoTelegram = signal<boolean>(false);
+  guardandoForm = signal<boolean>(false);
 
-  // Signals de UI responsiva
+  // Control de paneles y modales
   menuAbierto = signal<boolean>(false);
-  modalNuevaMotoAbierto = signal<boolean>(false);
+  modalMotoAbierto = signal<boolean>(false);
+  modalUsuariosAbierto = signal<boolean>(false);
+  modalPerfilAbierto = signal<boolean>(false);
 
-  // Formulario nueva moto
-  nuevaPlaca = signal<string>('');
-  nuevoCodigo = signal<string>('');
-  nuevoModelo = signal<string>('');
-  nuevoTelegramChatId = signal<string>('');
+  // Formulario Moto (Crear / Editar)
+  motoEditandoId = signal<number | null>(null);
+  formMotoPlaca = signal<string>('');
+  formMotoCodigo = signal<string>('');
+  formMotoModelo = signal<string>('');
+  formMotoTelegram = signal<string>('');
+  formMotoUsuarioId = signal<number | null>(null);
 
-  // Edición de Chat ID en unidad seleccionada
+  // Edición rápida de Telegram en tarjeta de mapa
   telegramInputDetalle = signal<string>('');
 
-  // Registro de últimas coordenadas para detectar transmisión activa en vivo
+  // Formulario Usuario (Crear / Editar)
+  usuarioEditandoId = signal<number | null>(null);
+  formUserNombre = signal<string>('');
+  formUserEmail = signal<string>('');
+  formUserPassword = signal<string>('');
+  formUserRol = signal<string>('cliente');
+
+  // Formulario Cambio de Contraseña (Perfil)
+  passActual = signal<string>('');
+  passNueva = signal<string>('');
+  passConfirmar = signal<string>('');
+
   private ultimasCoords = new Map<string, { lat: number; lng: number; vistoEn: number }>();
 
   unidadesFiltradas = computed(() => {
@@ -81,6 +110,11 @@ export class Dashboard implements AfterViewInit, OnDestroy {
         m.codigo_dispositivo.toLowerCase().includes(q) ||
         (m.modelo && m.modelo.toLowerCase().includes(q))
     );
+  });
+
+  esSuperAdmin = computed(() => {
+    const rol = (this.usuarioActual()?.rol || '').toLowerCase();
+    return rol === 'superadmin' || rol === 'admin' || rol === 'administrador';
   });
 
   private map?: L.Map;
@@ -96,8 +130,10 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   }
 
   ngAfterViewInit(): void {
+    this.cargarPerfilLocal();
     this.inicializarMapa();
     this.cargarUnidades();
+    this.cargarUsuarios();
 
     this.resizeObserver = new ResizeObserver(() => {
       this.map?.invalidateSize();
@@ -113,6 +149,30 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`
     });
+  }
+
+  private cargarPerfilLocal(): void {
+    try {
+      const raw = localStorage.getItem('usuario');
+      if (raw) {
+        const u = JSON.parse(raw);
+        this.usuarioActual.set({
+          id: u.id || 1,
+          nombre: u.nombre || u.name || 'Administrador',
+          email: u.email || u.correo || 'admin@movilevolution.com',
+          rol: u.rol || u.role || 'admin'
+        });
+      } else {
+        this.usuarioActual.set({
+          id: 1,
+          nombre: 'Super Admin',
+          email: 'admin@movilevolution.com',
+          rol: 'admin'
+        });
+      }
+    } catch {
+      // Ignorar si no hay JSON válido
+    }
   }
 
   private inicializarMapa(): void {
@@ -131,12 +191,14 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   }
 
   private parsearFechaUtc(fechaStr: string): number {
-    // Si PostgreSQL devuelve timestamp sin zona horaria, forzar interpretación UTC
     const limpia = fechaStr.includes('T') ? fechaStr : fechaStr.replace(' ', 'T');
     const conZona = /(Z|[+-]\d{2}:?\d{2})$/.test(limpia) ? limpia : `${limpia}Z`;
     return new Date(conZona).getTime();
   }
 
+  // =========================================================================
+  // 1. GESTIÓN DE MOTOCICLETAS (LISTAR, CREAR, EDITAR, ELIMINAR, BLOQUEO)
+  // =========================================================================
   cargarUnidades(mostrarLoader = true): void {
     if (mostrarLoader) this.cargando.set(true);
 
@@ -156,7 +218,6 @@ export class Dashboard implements AfterViewInit, OnDestroy {
             const fechaStr = m.ultima_actualizacion || m.updated_at || m.fecha_actualizacion;
             const chatId = m.telegram_chat_id || m.chat_id_telegram || m.chat_id || '';
 
-            // Detectar movimiento/actualización en tiempo real en sesión
             const prev = this.ultimasCoords.get(m.codigo_dispositivo);
             if (lat !== 0 && lng !== 0) {
               if (!prev || prev.lat !== lat || prev.lng !== lng) {
@@ -165,13 +226,14 @@ export class Dashboard implements AfterViewInit, OnDestroy {
             }
 
             const lastTime = fechaStr ? this.parsearFechaUtc(fechaStr) : 0;
-            const activoPorFecha = lastTime > 0 && Math.abs(ahora - lastTime) < 180000; // 3 min
+            const activoPorFecha = lastTime > 0 && Math.abs(ahora - lastTime) < 180000;
             const activoPorCambio = (this.ultimasCoords.get(m.codigo_dispositivo)?.vistoEn ?? 0) > (ahora - 120000);
             const enLinea = Boolean(m.en_linea || m.online || activoPorFecha || activoPorCambio);
 
             return {
               ...m,
               telegram_chat_id: chatId,
+              usuario_id: m.usuario_id ?? m.user_id ?? null,
               latitud: isNaN(lat) ? 0 : lat,
               longitud: isNaN(lng) ? 0 : lng,
               velocidad: isNaN(vel) ? 0 : vel,
@@ -186,7 +248,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
           const actual = this.unidadSeleccionada();
           if (actual) {
-            const actualizada = procesadas.find(u => u.codigo_dispositivo === actual.codigo_dispositivo);
+            const actualizada = procesadas.find(u => u.id === actual.id);
             if (actualizada) this.unidadSeleccionada.set(actualizada);
           }
 
@@ -203,6 +265,15 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
   private actualizarMarcadoresMapa(lista: MotoUnidad[]): void {
     if (!this.map) return;
+
+    // Eliminar marcadores de motos borradas
+    const idsVigentes = new Set(lista.map(m => m.codigo_dispositivo));
+    this.markers.forEach((marker, codigo) => {
+      if (!idsVigentes.has(codigo)) {
+        marker.remove();
+        this.markers.delete(codigo);
+      }
+    });
 
     lista.forEach((moto) => {
       if (!moto.latitud || !moto.longitud || (moto.latitud === 0 && moto.longitud === 0)) return;
@@ -250,13 +321,86 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     });
   }
 
-  seleccionarUnidad(moto: MotoUnidad, centrar = true): void {
-    this.unidadSeleccionada.set(moto);
-    this.telegramInputDetalle.set(moto.telegram_chat_id || '');
-    this.menuAbierto.set(false);
-    if (centrar && this.map && moto.latitud !== 0 && moto.longitud !== 0) {
-      this.map.flyTo([moto.latitud, moto.longitud], 17, { duration: 0.8 });
+  abrirModalNuevaMoto(): void {
+    this.motoEditandoId.set(null);
+    this.formMotoPlaca.set('');
+    this.formMotoCodigo.set('');
+    this.formMotoModelo.set('');
+    this.formMotoTelegram.set('');
+    this.formMotoUsuarioId.set(this.usuarioActual()?.id ?? null);
+    this.modalMotoAbierto.set(true);
+  }
+
+  abrirModalEditarMoto(moto: MotoUnidad, event?: Event): void {
+    event?.stopPropagation();
+    this.motoEditandoId.set(moto.id);
+    this.formMotoPlaca.set(moto.placa || '');
+    this.formMotoCodigo.set(moto.codigo_dispositivo || '');
+    this.formMotoModelo.set(moto.modelo || '');
+    this.formMotoTelegram.set(moto.telegram_chat_id || '');
+    this.formMotoUsuarioId.set(moto.usuario_id ?? null);
+    this.modalMotoAbierto.set(true);
+  }
+
+  guardarMoto(): void {
+    const placa = this.formMotoPlaca().trim().toUpperCase();
+    const codigo = this.formMotoCodigo().trim().toUpperCase();
+    const modelo = this.formMotoModelo().trim();
+    const telegramChatId = this.formMotoTelegram().trim();
+    const usuarioId = this.formMotoUsuarioId();
+
+    if (!placa || !codigo) {
+      alert('Ingresa al menos la placa y el código del dispositivo.');
+      return;
     }
+
+    const payload = {
+      placa,
+      codigo_dispositivo: codigo,
+      modelo,
+      telegram_chat_id: telegramChatId || null,
+      usuario_id: usuarioId ? Number(usuarioId) : null
+    };
+
+    this.guardandoForm.set(true);
+    const idEdit = this.motoEditandoId();
+
+    const peticion$ = idEdit
+      ? this.http.put(`${this.apiUrl}/motos/${idEdit}`, payload, { headers: this.getHeaders() })
+      : this.http.post(`${this.apiUrl}/motos`, payload, { headers: this.getHeaders() });
+
+    peticion$.subscribe({
+      next: () => {
+        this.guardandoForm.set(false);
+        this.modalMotoAbierto.set(false);
+        this.cargarUnidades();
+      },
+      error: (err) => {
+        this.guardandoForm.set(false);
+        alert(err.error?.error || 'Error al guardar la motocicleta.');
+      }
+    });
+  }
+
+  eliminarMoto(moto: MotoUnidad): void {
+    if (!confirm(`¿Eliminar definitivamente la unidad ${moto.placa || moto.codigo_dispositivo}?`)) {
+      return;
+    }
+
+    this.http
+      .delete(`${this.apiUrl}/motos/${moto.id}`, { headers: this.getHeaders() })
+      .subscribe({
+        next: () => {
+          if (this.unidadSeleccionada()?.id === moto.id) {
+            this.unidadSeleccionada.set(null);
+          }
+          this.modalMotoAbierto.set(false);
+          this.cargarUnidades();
+        },
+        error: (err) => {
+          alert(err.error?.error || 'No se pudo eliminar la motocicleta.');
+        }
+      });
   }
 
   guardarTelegramUnidad(moto: MotoUnidad): void {
@@ -273,27 +417,11 @@ export class Dashboard implements AfterViewInit, OnDestroy {
         next: () => {
           this.guardandoTelegram.set(false);
           this.cargarUnidades(false);
-          alert('Chat ID de Telegram actualizado.');
+          alert('Chat ID de Telegram guardado.');
         },
         error: () => {
-          // Respaldo PATCH por si tu ruta backend usa PATCH en vez de PUT
-          this.http
-            .patch(
-              `${this.apiUrl}/motos/${moto.id}`,
-              { telegram_chat_id: chatId || null },
-              { headers: this.getHeaders() }
-            )
-            .subscribe({
-              next: () => {
-                this.guardandoTelegram.set(false);
-                this.cargarUnidades(false);
-                alert('Chat ID de Telegram actualizado.');
-              },
-              error: (err) => {
-                this.guardandoTelegram.set(false);
-                alert(err.error?.error || 'No se pudo guardar el Chat ID de Telegram.');
-              }
-            });
+          this.guardandoTelegram.set(false);
+          alert('No se pudo actualizar el Chat ID.');
         }
       });
   }
@@ -324,41 +452,170 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       });
   }
 
-  registrarNuevaMoto(): void {
-    const placa = this.nuevaPlaca().trim().toUpperCase();
-    const codigo = this.nuevoCodigo().trim().toUpperCase();
-    const modelo = this.nuevoModelo().trim();
-    const telegramChatId = this.nuevoTelegramChatId().trim();
+  // =========================================================================
+  // 2. GESTIÓN DE USUARIOS (LISTAR, CREAR, EDITAR, ELIMINAR)
+  // =========================================================================
+  cargarUsuarios(): void {
+    this.http
+      .get<any>(`${this.apiUrl}/usuarios`, { headers: this.getHeaders() })
+      .subscribe({
+        next: (resp) => {
+          const lista: any[] = Array.isArray(resp) ? resp : (resp.usuarios || resp.data || []);
+          this.usuarios.set(
+            lista.map(u => ({
+              id: u.id,
+              nombre: u.nombre || u.name || 'Sin nombre',
+              email: u.email || u.correo || '',
+              rol: u.rol || u.role || 'cliente',
+              activo: u.activo ?? true
+            }))
+          );
+        },
+        error: () => {
+          // Si el rol actual no tiene permiso para listar usuarios, mantener lista vacía
+        }
+      });
+  }
 
-    if (!placa || !codigo) {
-      alert('Ingresa al menos la placa y el código del dispositivo.');
+  abrirModalUsuarios(): void {
+    this.limpiarFormularioUsuario();
+    this.cargarUsuarios();
+    this.modalUsuariosAbierto.set(true);
+  }
+
+  limpiarFormularioUsuario(): void {
+    this.usuarioEditandoId.set(null);
+    this.formUserNombre.set('');
+    this.formUserEmail.set('');
+    this.formUserPassword.set('');
+    this.formUserRol.set('cliente');
+  }
+
+  editarUsuario(user: UsuarioSistema): void {
+    this.usuarioEditandoId.set(user.id);
+    this.formUserNombre.set(user.nombre);
+    this.formUserEmail.set(user.email);
+    this.formUserPassword.set('');
+    this.formUserRol.set(user.rol);
+  }
+
+  guardarUsuario(): void {
+    const nombre = this.formUserNombre().trim();
+    const email = this.formUserEmail().trim().toLowerCase();
+    const password = this.formUserPassword().trim();
+    const rol = this.formUserRol();
+    const idEdit = this.usuarioEditandoId();
+
+    if (!nombre || !email) {
+      alert('Completa el nombre y correo del usuario.');
+      return;
+    }
+    if (!idEdit && !password) {
+      alert('Ingresa una contraseña inicial para el nuevo usuario.');
+      return;
+    }
+
+    const payload: any = { nombre, email, rol };
+    if (password) payload.password = password;
+
+    this.guardandoForm.set(true);
+    const peticion$ = idEdit
+      ? this.http.put(`${this.apiUrl}/usuarios/${idEdit}`, payload, { headers: this.getHeaders() })
+      : this.http.post(`${this.apiUrl}/usuarios`, payload, { headers: this.getHeaders() });
+
+    peticion$.subscribe({
+      next: () => {
+        this.guardandoForm.set(false);
+        this.limpiarFormularioUsuario();
+        this.cargarUsuarios();
+        alert(idEdit ? 'Usuario actualizado.' : 'Usuario creado correctamente.');
+      },
+      error: (err) => {
+        this.guardandoForm.set(false);
+        alert(err.error?.error || 'Error al guardar el usuario.');
+      }
+    });
+  }
+
+  eliminarUsuario(user: UsuarioSistema): void {
+    if (user.id === this.usuarioActual()?.id) {
+      alert('No puedes eliminar tu propio usuario en sesión.');
+      return;
+    }
+    if (!confirm(`¿Eliminar la cuenta de ${user.nombre} (${user.email})?`)) {
       return;
     }
 
     this.http
-      .post(
-        `${this.apiUrl}/motos`,
-        {
-          placa,
-          codigo_dispositivo: codigo,
-          modelo,
-          telegram_chat_id: telegramChatId || null
+      .delete(`${this.apiUrl}/usuarios/${user.id}`, { headers: this.getHeaders() })
+      .subscribe({
+        next: () => {
+          this.cargarUsuarios();
         },
+        error: (err) => {
+          alert(err.error?.error || 'No se pudo eliminar el usuario.');
+        }
+      });
+  }
+
+  // =========================================================================
+  // 3. PERFIL Y CAMBIO DE CONTRASEÑA
+  // =========================================================================
+  abrirModalPerfil(): void {
+    this.passActual.set('');
+    this.passNueva.set('');
+    this.passConfirmar.set('');
+    this.modalPerfilAbierto.set(true);
+  }
+
+  cambiarContrasena(): void {
+    const actual = this.passActual().trim();
+    const nueva = this.passNueva().trim();
+    const confirmar = this.passConfirmar().trim();
+
+    if (!actual || !nueva) {
+      alert('Ingresa tu contraseña actual y la nueva contraseña.');
+      return;
+    }
+    if (nueva.length < 6) {
+      alert('La nueva contraseña debe tener al menos 6 caracteres.');
+      return;
+    }
+    if (nueva !== confirmar) {
+      alert('La confirmación de la nueva contraseña no coincide.');
+      return;
+    }
+
+    this.guardandoForm.set(true);
+    this.http
+      .post(
+        `${this.apiUrl}/auth/cambiar-password`,
+        { password_actual: actual, password_nueva: nueva },
         { headers: this.getHeaders() }
       )
       .subscribe({
         next: () => {
-          this.nuevaPlaca.set('');
-          this.nuevoCodigo.set('');
-          this.nuevoModelo.set('');
-          this.nuevoTelegramChatId.set('');
-          this.modalNuevaMotoAbierto.set(false);
-          this.cargarUnidades();
+          this.guardandoForm.set(false);
+          this.modalPerfilAbierto.set(false);
+          alert('Contraseña actualizada exitosamente.');
         },
         error: (err) => {
-          alert(err.error?.error || 'Error al registrar motocicleta.');
+          this.guardandoForm.set(false);
+          alert(err.error?.error || 'Contraseña actual incorrecta o error en el servidor.');
         }
       });
+  }
+
+  // =========================================================================
+  // UTILIDADES UI
+  // =========================================================================
+  seleccionarUnidad(moto: MotoUnidad, centrar = true): void {
+    this.unidadSeleccionada.set(moto);
+    this.telegramInputDetalle.set(moto.telegram_chat_id || '');
+    this.menuAbierto.set(false);
+    if (centrar && this.map && moto.latitud !== 0 && moto.longitud !== 0) {
+      this.map.flyTo([moto.latitud, moto.longitud], 17, { duration: 0.8 });
+    }
   }
 
   toggleMenu(): void {
