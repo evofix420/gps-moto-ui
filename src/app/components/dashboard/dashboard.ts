@@ -119,6 +119,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
+    // OpenStreetMap gratuito sin API Key
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
@@ -132,19 +133,34 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       .get<any>(`${this.apiUrl}/motos`, { headers: this.getHeaders() })
       .subscribe({
         next: (resp) => {
-          const lista: MotoUnidad[] = Array.isArray(resp) ? resp : (resp.motos || resp.data || []);
+          const lista: any[] = Array.isArray(resp) ? resp : (resp.motos || resp.data || []);
           const ahora = Date.now();
 
-          const procesadas = lista.map(m => {
-            const lastTime = m.ultima_actualizacion ? new Date(m.ultima_actualizacion).getTime() : 0;
+          const procesadas: MotoUnidad[] = lista.map(m => {
+            const lat = Number(m.latitud ?? m.ultima_latitud ?? 0);
+            const lng = Number(m.longitud ?? m.ultima_longitud ?? 0);
+            const vel = Number(m.velocidad ?? m.ultima_velocidad ?? 0);
+            const batTel = Number(m.bateria_telefono ?? m.bateria ?? 100);
+            const voltMoto = m.voltaje_bateria != null ? Number(m.voltaje_bateria) : null;
+            const fechaStr = m.ultima_actualizacion || m.updated_at || m.fecha_actualizacion;
+            const lastTime = fechaStr ? new Date(fechaStr).getTime() : 0;
             const enLinea = lastTime > 0 && (ahora - lastTime) < 60000;
-            return { ...m, en_linea: enLinea };
+
+            return {
+              ...m,
+              latitud: isNaN(lat) ? 0 : lat,
+              longitud: isNaN(lng) ? 0 : lng,
+              velocidad: isNaN(vel) ? 0 : vel,
+              bateria_telefono: isNaN(batTel) ? 100 : batTel,
+              voltaje_bateria: voltMoto !== null && !isNaN(voltMoto) ? voltMoto : null,
+              en_linea: enLinea
+            };
           });
 
           this.unidades.set(procesadas);
           this.actualizarMarcadoresMapa(procesadas);
 
-          // Actualizar unidad seleccionada si está abierta
+          // Mantener sincronizada la tarjeta de detalle si hay una unidad abierta
           const actual = this.unidadSeleccionada();
           if (actual) {
             const actualizada = procesadas.find(u => u.codigo_dispositivo === actual.codigo_dispositivo);
@@ -177,8 +193,8 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       const iconHtml = `
         <div style="
           background: ${colorPin};
-          width: 32px;
-          height: 32px;
+          width: 34px;
+          height: 34px;
           border-radius: 50%;
           border: 3px solid #0B1120;
           box-shadow: 0 0 12px ${colorPin};
@@ -187,15 +203,15 @@ export class Dashboard implements AfterViewInit, OnDestroy {
           justify-content: center;
           color: #0B1120;
           font-weight: 800;
-          font-size: 13px;
+          font-size: 14px;
         ">🏍️</div>
       `;
 
       const customIcon = L.divIcon({
         html: iconHtml,
         className: 'mev-moto-marker',
-        iconSize: [32, 32],
-        iconAnchor: [16, 16]
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
       });
 
       const existente = this.markers.get(moto.codigo_dispositivo);
@@ -214,7 +230,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   seleccionarUnidad(moto: MotoUnidad, centrar = true): void {
     this.unidadSeleccionada.set(moto);
     this.menuAbierto.set(false);
-    if (centrar && this.map && moto.latitud && moto.longitud) {
+    if (centrar && this.map && moto.latitud !== 0 && moto.longitud !== 0) {
       this.map.flyTo([moto.latitud, moto.longitud], 17, { duration: 0.8 });
     }
   }
