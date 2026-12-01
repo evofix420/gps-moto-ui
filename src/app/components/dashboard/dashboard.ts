@@ -21,6 +21,7 @@ export interface MotoUnidad {
   codigo_dispositivo: string;
   placa: string;
   modelo?: string;
+  telegram_chat_id?: string;
   latitud: number;
   longitud: number;
   velocidad: number;
@@ -53,6 +54,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   filtroBusqueda = signal<string>('');
   cargando = signal<boolean>(false);
   procesandoComando = signal<boolean>(false);
+  guardandoTelegram = signal<boolean>(false);
 
   // Signals de UI responsiva
   menuAbierto = signal<boolean>(false);
@@ -62,8 +64,14 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   nuevaPlaca = signal<string>('');
   nuevoCodigo = signal<string>('');
   nuevoModelo = signal<string>('');
+  nuevoTelegramChatId = signal<string>('');
 
-  // Lista filtrada reactiva
+  // Edición de Chat ID en unidad seleccionada
+  telegramInputDetalle = signal<string>('');
+
+  // Registro de últimas coordenadas para detectar transmisión activa en vivo
+  private ultimasCoords = new Map<string, { lat: number; lng: number; vistoEn: number }>();
+
   unidadesFiltradas = computed(() => {
     const q = this.filtroBusqueda().trim().toLowerCase();
     if (!q) return this.unidades();
@@ -81,7 +89,6 @@ export class Dashboard implements AfterViewInit, OnDestroy {
   private resizeObserver?: ResizeObserver;
 
   constructor() {
-    // Recalcula el tamaño del mapa Leaflet tras abrir/cerrar el cajón móvil
     effect(() => {
       this.menuAbierto();
       setTimeout(() => this.map?.invalidateSize(), 310);
@@ -92,13 +99,11 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     this.inicializarMapa();
     this.cargarUnidades();
 
-    // Observador para redimensionar mapa automáticamente al girar el celular
     this.resizeObserver = new ResizeObserver(() => {
       this.map?.invalidateSize();
     });
     this.resizeObserver.observe(this.mapContainer.nativeElement);
 
-    // Actualización en vivo cada 4 segundos
     this.pollingInterval = setInterval(() => this.cargarUnidades(false), 4000);
   }
 
@@ -112,18 +117,24 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
   private inicializarMapa(): void {
     this.map = L.map(this.mapContainer.nativeElement, {
-      center: [-13.1631, -74.2236], // Ayacucho, Perú
+      center: [-13.1631, -74.2236],
       zoom: 14,
       zoomControl: false
     });
 
     L.control.zoom({ position: 'bottomright' }).addTo(this.map);
 
-    // OpenStreetMap gratuito sin API Key
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
     }).addTo(this.map);
+  }
+
+  private parsearFechaUtc(fechaStr: string): number {
+    // Si PostgreSQL devuelve timestamp sin zona horaria, forzar interpretación UTC
+    const limpia = fechaStr.includes('T') ? fechaStr : fechaStr.replace(' ', 'T');
+    const conZona = /(Z|[+-]\d{2}:?\d{2})$/.test(limpia) ? limpia : `${limpia}Z`;
+    return new Date(conZona).getTime();
   }
 
   cargarUnidades(mostrarLoader = true): void {
@@ -143,11 +154,24 @@ export class Dashboard implements AfterViewInit, OnDestroy {
             const batTel = Number(m.bateria_telefono ?? m.bateria ?? 100);
             const voltMoto = m.voltaje_bateria != null ? Number(m.voltaje_bateria) : null;
             const fechaStr = m.ultima_actualizacion || m.updated_at || m.fecha_actualizacion;
-            const lastTime = fechaStr ? new Date(fechaStr).getTime() : 0;
-            const enLinea = lastTime > 0 && (ahora - lastTime) < 60000;
+            const chatId = m.telegram_chat_id || m.chat_id_telegram || m.chat_id || '';
+
+            // Detectar movimiento/actualización en tiempo real en sesión
+            const prev = this.ultimasCoords.get(m.codigo_dispositivo);
+            if (lat !== 0 && lng !== 0) {
+              if (!prev || prev.lat !== lat || prev.lng !== lng) {
+                this.ultimasCoords.set(m.codigo_dispositivo, { lat, lng, vistoEn: ahora });
+              }
+            }
+
+            const lastTime = fechaStr ? this.parsearFechaUtc(fechaStr) : 0;
+            const activoPorFecha = lastTime > 0 && Math.abs(ahora - lastTime) < 180000; // 3 min
+            const activoPorCambio = (this.ultimasCoords.get(m.codigo_dispositivo)?.vistoEn ?? 0) > (ahora - 120000);
+            const enLinea = Boolean(m.en_linea || m.online || activoPorFecha || activoPorCambio);
 
             return {
               ...m,
+              telegram_chat_id: chatId,
               latitud: isNaN(lat) ? 0 : lat,
               longitud: isNaN(lng) ? 0 : lng,
               velocidad: isNaN(vel) ? 0 : vel,
@@ -160,7 +184,6 @@ export class Dashboard implements AfterViewInit, OnDestroy {
           this.unidades.set(procesadas);
           this.actualizarMarcadoresMapa(procesadas);
 
-          // Mantener sincronizada la tarjeta de detalle si hay una unidad abierta
           const actual = this.unidadSeleccionada();
           if (actual) {
             const actualizada = procesadas.find(u => u.codigo_dispositivo === actual.codigo_dispositivo);
@@ -187,7 +210,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
       const colorPin = moto.motor_bloqueado
         ? '#EF4444'
         : moto.en_linea
-          ? '#06B6D4'
+          ? '#10B981'
           : '#64748B';
 
       const iconHtml = `
@@ -229,10 +252,50 @@ export class Dashboard implements AfterViewInit, OnDestroy {
 
   seleccionarUnidad(moto: MotoUnidad, centrar = true): void {
     this.unidadSeleccionada.set(moto);
+    this.telegramInputDetalle.set(moto.telegram_chat_id || '');
     this.menuAbierto.set(false);
     if (centrar && this.map && moto.latitud !== 0 && moto.longitud !== 0) {
       this.map.flyTo([moto.latitud, moto.longitud], 17, { duration: 0.8 });
     }
+  }
+
+  guardarTelegramUnidad(moto: MotoUnidad): void {
+    const chatId = this.telegramInputDetalle().trim();
+    this.guardandoTelegram.set(true);
+
+    this.http
+      .put(
+        `${this.apiUrl}/motos/${moto.id}`,
+        { telegram_chat_id: chatId || null },
+        { headers: this.getHeaders() }
+      )
+      .subscribe({
+        next: () => {
+          this.guardandoTelegram.set(false);
+          this.cargarUnidades(false);
+          alert('Chat ID de Telegram actualizado.');
+        },
+        error: () => {
+          // Respaldo PATCH por si tu ruta backend usa PATCH en vez de PUT
+          this.http
+            .patch(
+              `${this.apiUrl}/motos/${moto.id}`,
+              { telegram_chat_id: chatId || null },
+              { headers: this.getHeaders() }
+            )
+            .subscribe({
+              next: () => {
+                this.guardandoTelegram.set(false);
+                this.cargarUnidades(false);
+                alert('Chat ID de Telegram actualizado.');
+              },
+              error: (err) => {
+                this.guardandoTelegram.set(false);
+                alert(err.error?.error || 'No se pudo guardar el Chat ID de Telegram.');
+              }
+            });
+        }
+      });
   }
 
   alternarBloqueoMotor(moto: MotoUnidad): void {
@@ -265,6 +328,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     const placa = this.nuevaPlaca().trim().toUpperCase();
     const codigo = this.nuevoCodigo().trim().toUpperCase();
     const modelo = this.nuevoModelo().trim();
+    const telegramChatId = this.nuevoTelegramChatId().trim();
 
     if (!placa || !codigo) {
       alert('Ingresa al menos la placa y el código del dispositivo.');
@@ -274,7 +338,12 @@ export class Dashboard implements AfterViewInit, OnDestroy {
     this.http
       .post(
         `${this.apiUrl}/motos`,
-        { placa, codigo_dispositivo: codigo, modelo },
+        {
+          placa,
+          codigo_dispositivo: codigo,
+          modelo,
+          telegram_chat_id: telegramChatId || null
+        },
         { headers: this.getHeaders() }
       )
       .subscribe({
@@ -282,6 +351,7 @@ export class Dashboard implements AfterViewInit, OnDestroy {
           this.nuevaPlaca.set('');
           this.nuevoCodigo.set('');
           this.nuevoModelo.set('');
+          this.nuevoTelegramChatId.set('');
           this.modalNuevaMotoAbierto.set(false);
           this.cargarUnidades();
         },

@@ -22,12 +22,11 @@
   </header>
 
   <div class="workspace">
-    <!-- Fondo oscuro en móvil al desplegar lista -->
     @if (menuAbierto()) {
       <div class="backdrop" (click)="toggleMenu()"></div>
     }
 
-    <!-- Barra lateral (Fija en escritorio / Drawer deslizante en móvil) -->
+    <!-- Barra lateral -->
     <aside class="sidebar" [class.open]="menuAbierto()">
       <div class="sidebar-top">
         <div class="sidebar-title-row">
@@ -52,7 +51,7 @@
             <div class="unit-header">
               <span class="unit-plate">{{ moto.placa || moto.codigo_dispositivo }}</span>
               <span class="pill" [class.online]="moto.en_linea" [class.locked]="moto.motor_bloqueado">
-                {{ moto.motor_bloqueado ? 'BLOQUEADA' : (moto.en_linea ? 'En línea' : 'Offline') }}
+                {{ moto.motor_bloqueado ? 'BLOQUEADA' : (moto.en_linea ? 'Online' : 'Offline') }}
               </span>
             </div>
 
@@ -63,6 +62,9 @@
               <span>📱 {{ moto.bateria_telefono }}%</span>
               @if (moto.voltaje_bateria) {
                 <span>🔋 {{ moto.voltaje_bateria | number:'1.1-1' }}V</span>
+              }
+              @if (moto.telegram_chat_id) {
+                <span>✈️ TG</span>
               }
             </div>
           </button>
@@ -77,11 +79,11 @@
       </div>
     </aside>
 
-    <!-- Mapa Leaflet a pantalla completa -->
+    <!-- Mapa Leaflet -->
     <main class="map-area">
       <div #mapContainer class="map-container"></div>
 
-      <!-- Tarjeta inferior flotante (Bottom Sheet móvil / Panel PC) -->
+      <!-- Tarjeta de telemetría y alertas Telegram -->
       @if (unidadSeleccionada(); as moto) {
         <section class="telemetry-card">
           <div class="card-top">
@@ -89,7 +91,7 @@
               <div class="card-title-row">
                 <h3>{{ moto.placa || moto.codigo_dispositivo }}</h3>
                 <span class="pill" [class.online]="moto.en_linea">
-                  {{ moto.en_linea ? 'En vivo' : 'Última pos.' }}
+                  {{ moto.en_linea ? 'Online' : 'Offline' }}
                 </span>
               </div>
               <p class="coords-text">
@@ -116,6 +118,26 @@
             </div>
           </div>
 
+          <!-- Configuración rápida de Chat ID Telegram -->
+          <div class="telegram-box">
+            <label class="tg-label">Alertas Telegram (Chat ID)</label>
+            <div class="tg-row">
+              <input
+                type="text"
+                class="tg-input"
+                placeholder="Ej. 123456789"
+                [ngModel]="telegramInputDetalle()"
+                (ngModelChange)="telegramInputDetalle.set($event)"
+              />
+              <button
+                class="btn-tg-save"
+                [disabled]="guardandoTelegram()"
+                (click)="guardarTelegramUnidad(moto)">
+                {{ guardandoTelegram() ? '...' : 'Guardar' }}
+              </button>
+            </div>
+          </div>
+
           <div class="card-actions">
             <a
               class="btn-maps"
@@ -138,7 +160,7 @@
     </main>
   </div>
 
-  <!-- Modal responsivo para registrar nueva moto -->
+  <!-- Modal registrar nueva moto con Chat ID Telegram -->
   @if (modalNuevaMotoAbierto()) {
     <div class="modal-overlay" (click)="modalNuevaMotoAbierto.set(false)">
       <div class="modal-box" (click)="$event.stopPropagation()">
@@ -170,6 +192,14 @@
             placeholder="Ej. Italika 250Z Negra"
             [ngModel]="nuevoModelo()"
             (ngModelChange)="nuevoModelo.set($event)"
+          />
+
+          <label>Chat ID de Telegram para Alertas (Opcional)</label>
+          <input
+            type="text"
+            placeholder="Ej. 5198765432 (Obtener con @userinfobot)"
+            [ngModel]="nuevoTelegramChatId()"
+            (ngModelChange)="nuevoTelegramChatId.set($event)"
           />
         </div>
 
