@@ -1,10 +1,7 @@
 <div class="dashboard-shell">
-  <!-- Barra superior responsiva -->
   <header class="topbar">
     <div class="topbar-left">
-      <button class="btn-menu" (click)="toggleMenu()" aria-label="Menú de unidades">
-        ☰
-      </button>
+      <button class="btn-menu" (click)="toggleMenu()" aria-label="Menú de unidades">☰</button>
       <div class="brand">
         <span class="brand-white">MOVIL</span>
         <span class="brand-cyan">EVOLUTION GPS</span>
@@ -12,20 +9,16 @@
     </div>
 
     <div class="topbar-right">
-      <button class="btn-add-top" (click)="abrirModalNuevaMoto()">
-        + Moto
-      </button>
-      @if (esSuperAdmin()) {
-        <button class="btn-nav" (click)="abrirModalUsuarios()" title="Gestionar usuarios">
+      @if (puedeAdministrar()) {
+        <button class="btn-add-top" (click)="abrirModalNuevaMoto()">+ Moto</button>
+        <button class="btn-nav" (click)="abrirModalUsuarios()" title="Usuarios">
           👥 <span class="hide-xs">Usuarios</span>
         </button>
       }
       <button class="btn-nav" (click)="abrirModalPerfil()" title="Mi Perfil">
         👤 <span class="hide-xs">Perfil</span>
       </button>
-      <button class="btn-logout" (click)="cerrarSesion()" title="Cerrar sesión">
-        Salir
-      </button>
+      <button class="btn-logout" (click)="cerrarSesion()">Salir</button>
     </div>
   </header>
 
@@ -34,7 +27,6 @@
       <div class="backdrop" (click)="toggleMenu()"></div>
     }
 
-    <!-- Barra lateral de unidades -->
     <aside class="sidebar" [class.open]="menuAbierto()">
       <div class="sidebar-top">
         <div class="sidebar-title-row">
@@ -44,7 +36,7 @@
         <input
           type="search"
           class="search-input"
-          placeholder="Buscar placa o código..."
+          placeholder="Buscar placa, código o conductor..."
           [ngModel]="filtroBusqueda()"
           (ngModelChange)="filtroBusqueda.set($event)"
         />
@@ -57,67 +49,72 @@
             [class.selected]="unidadSeleccionada()?.id === moto.id"
             (click)="seleccionarUnidad(moto)">
             <div class="unit-header">
-              <span class="unit-plate">{{ moto.placa || moto.codigo_dispositivo }}</span>
+              <span class="unit-plate">{{ moto.placa }}</span>
               <div class="unit-badges">
                 <span class="pill" [class.online]="moto.en_linea" [class.locked]="moto.motor_bloqueado">
                   {{ moto.motor_bloqueado ? 'BLOQUEADA' : (moto.en_linea ? 'Online' : 'Offline') }}
                 </span>
-                <button
-                  class="btn-mini-edit"
-                  title="Editar motocicleta"
-                  (click)="abrirModalEditarMoto(moto, $event)">
-                  ✏️
-                </button>
+                @if (puedeAdministrar()) {
+                  <button
+                    class="btn-mini-edit"
+                    title="Editar moto"
+                    (click)="abrirModalEditarMoto(moto, $event)">
+                    ✏️
+                  </button>
+                }
               </div>
             </div>
 
-            <div class="unit-code">{{ moto.codigo_dispositivo }} {{ moto.modelo ? '• ' + moto.modelo : '' }}</div>
+            <div class="unit-code">
+              {{ moto.codigo_dispositivo }} • {{ moto.marca_modelo }}
+              {{ moto.conductor_nombre ? '(' + moto.conductor_nombre + ')' : '' }}
+            </div>
 
             <div class="unit-stats">
-              <span>⚡ {{ moto.velocidad | number:'1.0-0' }} km/h</span>
+              <span>⚡ {{ moto.ultima_velocidad | number:'1.0-0' }} km/h</span>
               <span>📱 {{ moto.bateria_telefono }}%</span>
               @if (moto.voltaje_bateria) {
                 <span>🔋 {{ moto.voltaje_bateria | number:'1.1-1' }}V</span>
               }
-              @if (moto.telegram_chat_id) {
-                <span>✈️ TG</span>
+              @if (moto.modo_vigilancia) {
+                <span class="tag-vig">🛡️ Vigilancia</span>
               }
             </div>
           </div>
         } @empty {
           <div class="empty-state">
             <p>No se encontraron unidades.</p>
-            <button class="btn-primary-sm" (click)="abrirModalNuevaMoto()">
-              + Registrar primera moto
-            </button>
+            @if (puedeAdministrar()) {
+              <button class="btn-primary-sm" (click)="abrirModalNuevaMoto()">
+                + Registrar primera moto
+              </button>
+            }
           </div>
         }
       </div>
     </aside>
 
-    <!-- Mapa Leaflet -->
     <main class="map-area">
       <div #mapContainer class="map-container"></div>
 
-      <!-- Tarjeta flotante de telemetría -->
       @if (unidadSeleccionada(); as moto) {
         <section class="telemetry-card">
           <div class="card-top">
             <div>
               <div class="card-title-row">
-                <h3>{{ moto.placa || moto.codigo_dispositivo }}</h3>
+                <h3>{{ moto.placa }}</h3>
                 <span class="pill" [class.online]="moto.en_linea">
                   {{ moto.en_linea ? 'Online' : 'Offline' }}
                 </span>
               </div>
               <p class="coords-text">
-                {{ moto.latitud | number:'1.5-5' }}, {{ moto.longitud | number:'1.5-5' }}
+                {{ moto.marca_modelo }} • {{ moto.ultima_latitud | number:'1.5-5' }}, {{ moto.ultima_longitud | number:'1.5-5' }}
               </p>
             </div>
             <div class="card-top-btns">
-              <button class="btn-close-card" title="Editar unidad" (click)="abrirModalEditarMoto(moto)">
-                ✏️
-              </button>
+              @if (puedeAdministrar()) {
+                <button class="btn-close-card" title="Editar unidad" (click)="abrirModalEditarMoto(moto)">✏️</button>
+              }
               <button class="btn-close-card" (click)="cerrarDetalle()">✕</button>
             </div>
           </div>
@@ -125,7 +122,7 @@
           <div class="kpi-grid">
             <div class="kpi">
               <span class="kpi-label">Velocidad</span>
-              <span class="kpi-val">{{ moto.velocidad | number:'1.0-1' }} <small>km/h</small></span>
+              <span class="kpi-val">{{ moto.ultima_velocidad | number:'1.0-1' }} <small>km/h</small></span>
             </div>
             <div class="kpi">
               <span class="kpi-label">Batería GPS</span>
@@ -139,50 +136,39 @@
             </div>
           </div>
 
-          <div class="telegram-box">
-            <label class="tg-label">Alertas Telegram (Chat ID)</label>
-            <div class="tg-row">
-              <input
-                type="text"
-                class="tg-input"
-                placeholder="Ej. 123456789"
-                [ngModel]="telegramInputDetalle()"
-                (ngModelChange)="telegramInputDetalle.set($event)"
-              />
-              <button
-                class="btn-tg-save"
-                [disabled]="guardandoTelegram()"
-                (click)="guardarTelegramUnidad(moto)">
-                {{ guardandoTelegram() ? '...' : 'Guardar' }}
-              </button>
-            </div>
-          </div>
+          <div class="card-actions-3">
+            <button
+              class="btn-vigilancia"
+              [class.active]="moto.modo_vigilancia"
+              [disabled]="procesandoComando()"
+              (click)="alternarVigilancia(moto)">
+              {{ moto.modo_vigilancia ? '🛡️ Vigilancia ON' : '🛡️ Vigilar' }}
+            </button>
 
-          <div class="card-actions">
             <a
               class="btn-maps"
-              [href]="'https://www.google.com/maps?q=' + moto.latitud + ',' + moto.longitud"
+              [href]="'https://www.google.com/maps?q=' + moto.ultima_latitud + ',' + moto.ultima_longitud"
               target="_blank"
               rel="noopener">
-              Abrir en Maps
+              📍 Maps
             </a>
 
-            <button
-              class="btn-cut"
-              [class.unlock]="moto.motor_bloqueado"
-              [disabled]="procesandoComando()"
-              (click)="alternarBloqueoMotor(moto)">
-              {{ moto.motor_bloqueado ? '🔓 Desbloquear Motor' : '🛑 Cortar Motor' }}
-            </button>
+            @if (puedeAdministrar()) {
+              <button
+                class="btn-cut"
+                [class.unlock]="moto.motor_bloqueado"
+                [disabled]="procesandoComando()"
+                (click)="alternarBloqueoMotor(moto)">
+                {{ moto.motor_bloqueado ? '🔓 Activar' : '🛑 Cortar' }}
+              </button>
+            }
           </div>
         </section>
       }
     </main>
   </div>
 
-  <!-- =====================================================================
-       MODAL 1: CREAR / EDITAR MOTOCICLETA
-       ===================================================================== -->
+  <!-- MODAL 1: CREAR / EDITAR MOTOCICLETA -->
   @if (modalMotoAbierto()) {
     <div class="modal-overlay" (click)="modalMotoAbierto.set(false)">
       <div class="modal-box" (click)="$event.stopPropagation()">
@@ -193,58 +179,41 @@
 
         <div class="modal-body">
           <label>Código del Dispositivo (APK) *</label>
-          <input
-            type="text"
-            placeholder="Ej. MOTO-001"
-            [ngModel]="formMotoCodigo()"
-            (ngModelChange)="formMotoCodigo.set($event)"
-          />
+          <input type="text" placeholder="Ej. MOTO-003" [ngModel]="formMotoCodigo()" (ngModelChange)="formMotoCodigo.set($event)" />
 
           <label>Placa de la Moto *</label>
-          <input
-            type="text"
-            placeholder="Ej. 1234-AY"
-            [ngModel]="formMotoPlaca()"
-            (ngModelChange)="formMotoPlaca.set($event)"
-          />
+          <input type="text" placeholder="Ej. 2344-BC" [ngModel]="formMotoPlaca()" (ngModelChange)="formMotoPlaca.set($event)" />
 
-          <label>Modelo / Referencia</label>
-          <input
-            type="text"
-            placeholder="Ej. Italika 250Z Negra"
-            [ngModel]="formMotoModelo()"
-            (ngModelChange)="formMotoModelo.set($event)"
-          />
+          <label>Marca y Modelo *</label>
+          <input type="text" placeholder="Ej. Italika 250Z" [ngModel]="formMotoMarcaModelo()" (ngModelChange)="formMotoMarcaModelo.set($event)" />
 
-          <label>Chat ID de Telegram para Alertas</label>
-          <input
-            type="text"
-            placeholder="Ej. 5198765432"
-            [ngModel]="formMotoTelegram()"
-            (ngModelChange)="formMotoTelegram.set($event)"
-          />
+          <div class="form-grid-2">
+            <div>
+              <label>Color</label>
+              <input type="text" placeholder="Negro / Azul" [ngModel]="formMotoColor()" (ngModelChange)="formMotoColor.set($event)" />
+            </div>
+            <div>
+              <label>Teléfono Conductor</label>
+              <input type="text" placeholder="916938423" [ngModel]="formMotoTelefono()" (ngModelChange)="formMotoTelefono.set($event)" />
+            </div>
+          </div>
 
-          @if (usuarios().length > 0) {
-            <label>Propietario / Usuario Asignado</label>
-            <select
-              class="modal-select"
-              [ngModel]="formMotoUsuarioId()"
-              (ngModelChange)="formMotoUsuarioId.set($event)">
-              <option [ngValue]="null">-- Sin asignar / Admin --</option>
-              @for (u of usuarios(); track u.id) {
-                <option [ngValue]="u.id">{{ u.nombre }} ({{ u.email }})</option>
+          <label>Nombre del Conductor</label>
+          <input type="text" placeholder="Ej. Juan Pérez" [ngModel]="formMotoConductor()" (ngModelChange)="formMotoConductor.set($event)" />
+
+          @if (esSuperAdmin() && adminsDisponibles().length > 0) {
+            <label>Administrador Propietario (Tenant) *</label>
+            <select class="modal-select" [ngModel]="formMotoAdminId()" (ngModelChange)="formMotoAdminId.set($event)">
+              @for (adm of adminsDisponibles(); track adm.id) {
+                <option [ngValue]="adm.id">{{ adm.nombre }} ({{ adm.email }})</option>
               }
             </select>
           }
         </div>
 
         <div class="modal-footer space-between">
-          @if (motoEditandoId(); as idEdit) {
-            <button
-              class="btn-danger-outline"
-              (click)="eliminarMoto(unidadSeleccionada() || { id: idEdit, placa: formMotoPlaca(), codigo_dispositivo: formMotoCodigo(), latitud: 0, longitud: 0, velocidad: 0, bateria_telefono: 100, voltaje_bateria: null, motor_bloqueado: false })">
-              🗑️ Eliminar
-            </button>
+          @if (motoEditandoId()) {
+            <button class="btn-danger-outline" (click)="eliminarMoto()">🗑️ Eliminar</button>
           } @else {
             <span></span>
           }
@@ -260,9 +229,7 @@
     </div>
   }
 
-  <!-- =====================================================================
-       MODAL 2: GESTIÓN DE USUARIOS
-       ===================================================================== -->
+  <!-- MODAL 2: GESTIÓN DE USUARIOS Y TELEGRAM CHAT ID -->
   @if (modalUsuariosAbierto()) {
     <div class="modal-overlay" (click)="modalUsuariosAbierto.set(false)">
       <div class="modal-box modal-lg" (click)="$event.stopPropagation()">
@@ -278,49 +245,51 @@
             <div class="form-grid-2">
               <div>
                 <label>Nombre completo *</label>
-                <input
-                  type="text"
-                  placeholder="Ej. Carlos Quispe"
-                  [ngModel]="formUserNombre()"
-                  (ngModelChange)="formUserNombre.set($event)"
-                />
+                <input type="text" placeholder="Nombre" [ngModel]="formUserNombre()" (ngModelChange)="formUserNombre.set($event)" />
               </div>
               <div>
                 <label>Correo electrónico *</label>
-                <input
-                  type="email"
-                  placeholder="usuario@correo.com"
-                  [ngModel]="formUserEmail()"
-                  (ngModelChange)="formUserEmail.set($event)"
-                />
+                <input type="email" placeholder="correo@dominio.com" [ngModel]="formUserEmail()" (ngModelChange)="formUserEmail.set($event)" />
               </div>
             </div>
 
             <div class="form-grid-2">
               <div>
                 <label>{{ usuarioEditandoId() ? 'Nueva Contraseña (opcional)' : 'Contraseña *' }}</label>
-                <input
-                  type="password"
-                  placeholder="••••••"
-                  [ngModel]="formUserPassword()"
-                  (ngModelChange)="formUserPassword.set($event)"
-                />
+                <input type="password" placeholder="••••••" [ngModel]="formUserPassword()" (ngModelChange)="formUserPassword.set($event)" />
               </div>
               <div>
-                <label>Rol</label>
-                <select
-                  class="modal-select"
-                  [ngModel]="formUserRol()"
-                  (ngModelChange)="formUserRol.set($event)">
-                  <option value="cliente">Cliente</option>
-                  <option value="admin">Administrador</option>
-                </select>
+                <label>Chat ID Telegram (Alertas)</label>
+                <input type="text" placeholder="Ej. 123456789" [ngModel]="formUserTelegram()" (ngModelChange)="formUserTelegram.set($event)" />
               </div>
             </div>
 
+            @if (esSuperAdmin()) {
+              <div class="form-grid-2">
+                <div>
+                  <label>Rol</label>
+                  <select class="modal-select" [ngModel]="formUserRol()" (ngModelChange)="formUserRol.set($event)">
+                    <option value="admin">Administrador (Dueño Flota)</option>
+                    <option value="supervisor">Supervisor</option>
+                    <option value="super_admin">Super Admin</option>
+                  </select>
+                </div>
+                @if (formUserRol() === 'supervisor') {
+                  <div>
+                    <label>Admin Asignado *</label>
+                    <select class="modal-select" [ngModel]="formUserAdminId()" (ngModelChange)="formUserAdminId.set($event)">
+                      @for (adm of adminsDisponibles(); track adm.id) {
+                        <option [ngValue]="adm.id">{{ adm.nombre }}</option>
+                      }
+                    </select>
+                  </div>
+                }
+              </div>
+            }
+
             <div class="user-form-btns">
               @if (usuarioEditandoId()) {
-                <button class="btn-secondary" (click)="limpiarFormularioUsuario()">Cancelar edición</button>
+                <button class="btn-secondary" (click)="limpiarFormularioUsuario()">Cancelar</button>
               }
               <button class="btn-primary" [disabled]="guardandoForm()" (click)="guardarUsuario()">
                 {{ usuarioEditandoId() ? 'Actualizar Usuario' : '+ Crear Usuario' }}
@@ -333,16 +302,16 @@
               <div class="user-row-item">
                 <div class="user-info">
                   <strong>{{ u.nombre }}</strong>
-                  <span>{{ u.email }}</span>
+                  <span>{{ u.email }} {{ u.telegram_chat_id ? '• ✈️ TG: ' + u.telegram_chat_id : '' }}</span>
                 </div>
                 <div class="user-actions">
-                  <span class="pill" [class.online]="u.rol === 'admin'">{{ u.rol }}</span>
+                  <span class="pill" [class.online]="u.rol === 'super_admin' || u.rol === 'admin'">{{ u.rol }}</span>
                   <button class="btn-mini-edit" title="Editar" (click)="editarUsuario(u)">✏️</button>
                   <button class="btn-mini-edit" title="Eliminar" (click)="eliminarUsuario(u)">🗑️</button>
                 </div>
               </div>
             } @empty {
-              <p class="empty-state">No hay usuarios cargados.</p>
+              <p class="empty-state">No hay usuarios registrados.</p>
             }
           </div>
         </div>
@@ -350,9 +319,7 @@
     </div>
   }
 
-  <!-- =====================================================================
-       MODAL 3: MI PERFIL Y CAMBIO DE CONTRASEÑA
-       ===================================================================== -->
+  <!-- MODAL 3: MI PERFIL (TELEGRAM CHAT ID + CAMBIAR CONTRASEÑA) -->
   @if (modalPerfilAbierto()) {
     <div class="modal-overlay" (click)="modalPerfilAbierto.set(false)">
       <div class="modal-box" (click)="$event.stopPropagation()">
@@ -374,37 +341,37 @@
           }
 
           <hr class="divider" />
+          <h4 class="section-subtitle">Alertas Telegram de mi Flota</h4>
+          <label>Tu Chat ID de Telegram (Obtén el tuyo en &#64;userinfobot)</label>
+          <div class="tg-row">
+            <input
+              type="text"
+              placeholder="Ej. 123456789"
+              [ngModel]="perfilTelegramInput()"
+              (ngModelChange)="perfilTelegramInput.set($event)"
+            />
+            <button class="btn-primary" [disabled]="guardandoForm()" (click)="guardarTelegramPerfil()">
+              Guardar
+            </button>
+          </div>
+
+          <hr class="divider" />
           <h4 class="section-subtitle">Cambiar Contraseña</h4>
 
           <label>Contraseña Actual *</label>
-          <input
-            type="password"
-            placeholder="Ingresa tu clave actual"
-            [ngModel]="passActual()"
-            (ngModelChange)="passActual.set($event)"
-          />
+          <input type="password" placeholder="Clave actual" [ngModel]="passActual()" (ngModelChange)="passActual.set($event)" />
 
           <label>Nueva Contraseña *</label>
-          <input
-            type="password"
-            placeholder="Mínimo 6 caracteres"
-            [ngModel]="passNueva()"
-            (ngModelChange)="passNueva.set($event)"
-          />
+          <input type="password" placeholder="Mínimo 6 caracteres" [ngModel]="passNueva()" (ngModelChange)="passNueva.set($event)" />
 
           <label>Confirmar Nueva Contraseña *</label>
-          <input
-            type="password"
-            placeholder="Repite la nueva clave"
-            [ngModel]="passConfirmar()"
-            (ngModelChange)="passConfirmar.set($event)"
-          />
+          <input type="password" placeholder="Repite la nueva clave" [ngModel]="passConfirmar()" (ngModelChange)="passConfirmar.set($event)" />
         </div>
 
         <div class="modal-footer">
           <button class="btn-secondary" (click)="modalPerfilAbierto.set(false)">Cerrar</button>
           <button class="btn-primary" [disabled]="guardandoForm()" (click)="cambiarContrasena()">
-            {{ guardandoForm() ? 'Actualizando...' : 'Actualizar Clave' }}
+            Actualizar Clave
           </button>
         </div>
       </div>

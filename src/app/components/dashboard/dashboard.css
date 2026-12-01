@@ -231,6 +231,11 @@
   color: #CBD5E1;
 }
 
+.tag-vig {
+  color: var(--accent-amber);
+  font-weight: 600;
+}
+
 .pill {
   font-size: 11px;
   font-weight: 700;
@@ -343,52 +348,27 @@
   color: var(--text-primary);
 }
 
-.telegram-box {
-  background: var(--bg-card);
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 8px 10px;
-  margin-bottom: 10px;
-}
-
-.tg-label {
-  display: block;
-  font-size: 11px;
-  color: var(--text-secondary);
-  margin-bottom: 6px;
-}
-
-.tg-row {
-  display: flex;
+.card-actions-3 {
+  display: grid;
+  grid-template-columns: 1.1fr 0.9fr 1fr;
   gap: 8px;
 }
 
-.tg-input {
-  flex: 1;
-  min-width: 0;
-  background: var(--bg-secondary);
+.btn-vigilancia {
+  background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 7px 10px;
   color: var(--text-primary);
-  font-size: 14px;
-}
-
-.btn-tg-save {
-  background: var(--accent-cyan);
-  color: #0B1120;
-  border: none;
-  border-radius: 8px;
-  padding: 0 12px;
-  font-weight: 700;
-  font-size: 13px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.card-actions {
-  display: grid;
-  grid-template-columns: 1fr 1.3fr;
-  gap: 8px;
+.btn-vigilancia.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
 }
 
 .btn-maps {
@@ -397,9 +377,9 @@
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
-  padding: 10px;
+  padding: 10px 8px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -407,9 +387,9 @@
   border: none;
   background: var(--accent-red);
   color: #fff;
-  padding: 10px;
+  padding: 10px 8px;
   border-radius: 10px;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -419,7 +399,6 @@
   color: #0B1120;
 }
 
-/* Modales */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -483,6 +462,16 @@
   color: var(--text-primary);
 }
 
+.tg-row {
+  display: flex;
+  gap: 8px;
+}
+
+.tg-row input {
+  flex: 1;
+  min-width: 0;
+}
+
 .modal-footer {
   display: flex;
   justify-content: flex-end;
@@ -528,7 +517,6 @@
   cursor: pointer;
 }
 
-/* Gestión de Usuarios */
 .user-form-card {
   background: var(--bg-primary);
   border: 1px solid var(--border-color);
@@ -605,7 +593,6 @@
   gap: 6px;
 }
 
-/* Perfil */
 .profile-summary {
   display: flex;
   align-items: center;
@@ -672,6 +659,6 @@
     left: auto;
     right: 20px;
     bottom: 20px;
-    width: 380px;
+    width: 390px;
   }
 }
