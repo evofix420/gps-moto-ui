@@ -1,253 +1,181 @@
-<div class="layout">
-  <!-- BARRA SUPERIOR -->
+<div class="dashboard-shell">
+  <!-- Barra superior adaptable -->
   <header class="topbar">
-    <div class="brand">
-      <span class="badge-red">MEV</span>
-      <h2>MOVIL EVOLUTION <span class="text-red">GPS</span></h2>
+    <div class="topbar-left">
+      <button class="btn-menu" (click)="toggleMenu()" aria-label="Menú de unidades">
+        ☰
+      </button>
+      <div class="brand">
+        <span class="brand-white">MOVIL</span>
+        <span class="brand-cyan">EVOLUTION GPS</span>
+      </div>
     </div>
 
-    <div class="topbar-actions">
-      @if (puedeGestionar()) {
-        <button class="btn-outline" (click)="abrirModalMoto()">+ Nueva Moto</button>
-        <button class="btn-outline" (click)="abrirModalUsuarios()">Usuarios</button>
-      }
-      <button class="btn-outline" (click)="abrirModalTelegram()">
-        Telegram {{ usuario()?.telegram_chat_id ? '✓' : '!' }}
+    <div class="topbar-right">
+      <button class="btn-add-top" (click)="modalNuevaMotoAbierto.set(true)">
+        + Moto
       </button>
-
-      <div class="user-chip">
-        <span class="user-name">{{ usuario()?.nombre }}</span>
-        <span class="role-tag">{{ usuario()?.rol }}</span>
-      </div>
-      <button class="btn-logout" (click)="authService.logout()">Salir</button>
+      <button class="btn-logout" (click)="cerrarSesion()" title="Cerrar sesión">
+        Salir
+      </button>
     </div>
   </header>
 
-  <!-- CUERPO PRINCIPAL: SIDEBAR + MAPA -->
   <div class="workspace">
-    <!-- PANEL LATERAL DE UNIDADES -->
-    <aside class="sidebar">
-      <div class="sidebar-header">
-        <h3>Unidades ({{ motos().length }})</h3>
-        <span class="live-indicator">● EN VIVO</span>
+    <!-- Fondo oscuro en móvil al desplegar lista -->
+    @if (menuAbierto()) {
+      <div class="backdrop" (click)="toggleMenu()"></div>
+    }
+
+    <!-- Barra lateral (Fija en escritorio / Drawer deslizante en móvil) -->
+    <aside class="sidebar" [class.open]="menuAbierto()">
+      <div class="sidebar-top">
+        <div class="sidebar-title-row">
+          <h2>Unidades ({{ unidades().length }})</h2>
+          <button class="btn-close-drawer" (click)="toggleMenu()">✕</button>
+        </div>
+        <input
+          type="search"
+          class="search-input"
+          placeholder="Buscar placa o código..."
+          [ngModel]="filtroBusqueda()"
+          (ngModelChange)="filtroBusqueda.set($event)"
+        />
       </div>
 
-      <div class="moto-list">
-        @for (moto of motos(); track moto.id) {
-          <div
-            class="moto-card"
-            [class.selected]="motoSeleccionada()?.id === moto.id"
-            [class.alerta-activa]="moto.modo_vigilancia && moto.en_movimiento"
-            (click)="seleccionarMoto(moto)"
-          >
-            <div class="moto-card-top">
-              <div>
-                <span class="placa">{{ moto.placa }}</span>
-                <span class="codigo">{{ moto.codigo_dispositivo }}</span>
-              </div>
-              <span class="velocidad">{{ moto.ultima_velocidad | number:'1.0-1' }} km/h</span>
+      <div class="units-scroll">
+        @for (moto of unidadesFiltradas(); track moto.codigo_dispositivo) {
+          <button
+            class="unit-item"
+            [class.selected]="unidadSeleccionada()?.codigo_dispositivo === moto.codigo_dispositivo"
+            (click)="seleccionarUnidad(moto)">
+            <div class="unit-header">
+              <span class="unit-plate">{{ moto.placa || moto.codigo_dispositivo }}</span>
+              <span class="pill" [class.online]="moto.en_linea" [class.locked]="moto.motor_bloqueado">
+                {{ moto.motor_bloqueado ? 'BLOQUEADA' : (moto.en_linea ? 'En línea' : 'Offline') }}
+              </span>
             </div>
 
-            <p class="modelo">{{ moto.marca_modelo }} {{ moto.color ? '• ' + moto.color : '' }}</p>
+            <div class="unit-code">{{ moto.codigo_dispositivo }} {{ moto.modelo ? '• ' + moto.modelo : '' }}</div>
 
-           <div class="telemetria-row">
-  <span title="Batería de la motocicleta">🏍️ {{ moto.voltaje_bateria ? moto.voltaje_bateria + 'V' : 'N/D' }}</span>
-  <span
-    title="Batería del teléfono GPS"
-    [class.bateria-baja]="moto.bateria_telefono !== null && moto.bateria_telefono <= 20"
-  >
-    📱 {{ moto.bateria_telefono !== null ? moto.bateria_telefono + '%' : 'N/D' }}
-  </span>
-  <span>{{ formatearTiempo(moto.ultima_conexion) }}</span>
-</div>
-
-            @if (moto.modo_vigilancia && moto.en_movimiento) {
-              <div class="banner-robo">🚨 MOVIMIENTO EN MODO VIGILANCIA</div>
-            }
-
-            <div class="card-controls" (click)="$event.stopPropagation()">
-              <button
-                class="btn-toggle"
-                [class.active-vigilancia]="moto.modo_vigilancia"
-                (click)="toggleVigilancia(moto)"
-              >
-                {{ moto.modo_vigilancia ? '🛡️ Vigilancia ON' : '🛡️ Vigilancia OFF' }}
-              </button>
-
-              @if (puedeGestionar()) {
-                <button
-                  class="btn-toggle"
-                  [class.active-corte]="moto.motor_bloqueado"
-                  (click)="toggleCorteMotor(moto)"
-                >
-                  {{ moto.motor_bloqueado ? '🔒 Motor Cortado' : '🔑 Motor Activo' }}
-                </button>
+            <div class="unit-stats">
+              <span>⚡ {{ moto.velocidad | number:'1.0-0' }} km/h</span>
+              <span>📱 {{ moto.bateria_telefono }}%</span>
+              @if (moto.voltaje_bateria) {
+                <span>🔋 {{ moto.voltaje_bateria | number:'1.1-1' }}V</span>
               }
             </div>
-
-            @if (puedeGestionar()) {
-              <div class="crud-links" (click)="$event.stopPropagation()">
-                <button (click)="abrirModalMoto(moto)">Editar</button>
-                <button class="text-danger" (click)="eliminarMoto(moto)">Eliminar</button>
-              </div>
-            }
-          </div>
+          </button>
         } @empty {
-          <div class="empty-state">No hay motocicletas registradas en esta cuenta.</div>
+          <div class="empty-state">
+            <p>No se encontraron unidades.</p>
+            <button class="btn-primary-sm" (click)="modalNuevaMotoAbierto.set(true)">
+              + Registrar primera moto
+            </button>
+          </div>
         }
       </div>
     </aside>
 
-    <!-- CONTENEDOR DEL MAPA LEAFLET -->
-    <main class="map-wrapper">
-      <div id="map"></div>
+    <!-- Mapa Leaflet a pantalla completa -->
+    <main class="map-area">
+      <div #mapContainer class="map-container"></div>
+
+      <!-- Tarjeta inferior flotante (Bottom Sheet móvil / Panel PC) -->
+      @if (unidadSeleccionada(); as moto) {
+        <section class="telemetry-card">
+          <div class="card-top">
+            <div>
+              <div class="card-title-row">
+                <h3>{{ moto.placa || moto.codigo_dispositivo }}</h3>
+                <span class="pill" [class.online]="moto.en_linea">
+                  {{ moto.en_linea ? 'En vivo' : 'Última pos.' }}
+                </span>
+              </div>
+              <p class="coords-text">
+                {{ moto.latitud | number:'1.5-5' }}, {{ moto.longitud | number:'1.5-5' }}
+              </p>
+            </div>
+            <button class="btn-close-card" (click)="cerrarDetalle()">✕</button>
+          </div>
+
+          <div class="kpi-grid">
+            <div class="kpi">
+              <span class="kpi-label">Velocidad</span>
+              <span class="kpi-val">{{ moto.velocidad | number:'1.0-1' }} <small>km/h</small></span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Batería GPS</span>
+              <span class="kpi-val">{{ moto.bateria_telefono }}<small>%</small></span>
+            </div>
+            <div class="kpi">
+              <span class="kpi-label">Bat. Moto</span>
+              <span class="kpi-val">
+                {{ moto.voltaje_bateria ? (moto.voltaje_bateria | number:'1.1-1') + 'V' : 'N/A' }}
+              </span>
+            </div>
+          </div>
+
+          <div class="card-actions">
+            <a
+              class="btn-maps"
+              [href]="'https://www.google.com/maps?q=' + moto.latitud + ',' + moto.longitud"
+              target="_blank"
+              rel="noopener">
+              Abrir en Maps
+            </a>
+
+            <button
+              class="btn-cut"
+              [class.unlock]="moto.motor_bloqueado"
+              [disabled]="procesandoComando()"
+              (click)="alternarBloqueoMotor(moto)">
+              {{ moto.motor_bloqueado ? '🔓 Desbloquear Motor' : '🛑 Cortar Motor' }}
+            </button>
+          </div>
+        </section>
+      }
     </main>
   </div>
 
-  <!-- MODAL: CREAR / EDITAR MOTO -->
-  @if (modalMotoAbierto()) {
-    <div class="modal-backdrop" (click)="modalMotoAbierto.set(false)">
+  <!-- Modal responsivo para registrar nueva moto -->
+  @if (modalNuevaMotoAbierto()) {
+    <div class="modal-overlay" (click)="modalNuevaMotoAbierto.set(false)">
       <div class="modal-box" (click)="$event.stopPropagation()">
-        <h3>{{ motoEditando ? 'Editar Motocicleta' : 'Registrar Nueva Motocicleta' }}</h3>
-
-        @if (usuario()?.rol === 'super_admin' && !motoEditando) {
-          <div class="form-group">
-            <label>Cliente Propietario (Admin)</label>
-            <select [(ngModel)]="formMoto.admin_id">
-              <option [ngValue]="null">-- Selecciona un Admin --</option>
-              @for (adm of listaAdmins(); track adm.id) {
-                <option [ngValue]="adm.id">{{ adm.nombre }} ({{ adm.email }})</option>
-              }
-            </select>
-          </div>
-        }
-
-        <div class="form-group">
-          <label>Código Dispositivo APK (Ej: MOTO-001)</label>
-          <input type="text" [(ngModel)]="formMoto.codigo_dispositivo" placeholder="MOTO-001" />
+        <div class="modal-header">
+          <h3>Registrar Motocicleta</h3>
+          <button class="btn-close-card" (click)="modalNuevaMotoAbierto.set(false)">✕</button>
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label>Placa</label>
-            <input type="text" [(ngModel)]="formMoto.placa" placeholder="1234-AB" />
-          </div>
-          <div class="form-group">
-            <label>Color</label>
-            <input type="text" [(ngModel)]="formMoto.color" placeholder="Negro / Rojo" />
-          </div>
+        <div class="modal-body">
+          <label>Código del Dispositivo (APK) *</label>
+          <input
+            type="text"
+            placeholder="Ej. MOTO-001"
+            [ngModel]="nuevoCodigo()"
+            (ngModelChange)="nuevoCodigo.set($event)"
+          />
+
+          <label>Placa de la Moto *</label>
+          <input
+            type="text"
+            placeholder="Ej. 1234-AY"
+            [ngModel]="nuevaPlaca()"
+            (ngModelChange)="nuevaPlaca.set($event)"
+          />
+
+          <label>Modelo / Referencia (Opcional)</label>
+          <input
+            type="text"
+            placeholder="Ej. Italika 250Z Negra"
+            [ngModel]="nuevoModelo()"
+            (ngModelChange)="nuevoModelo.set($event)"
+          />
         </div>
 
-        <div class="form-group">
-          <label>Marca y Modelo</label>
-          <input type="text" [(ngModel)]="formMoto.marca_modelo" placeholder="Italika 250Z" />
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label>Conductor</label>
-            <input type="text" [(ngModel)]="formMoto.conductor_nombre" placeholder="Nombre completo" />
-          </div>
-          <div class="form-group">
-            <label>Teléfono</label>
-            <input type="text" [(ngModel)]="formMoto.conductor_telefono" placeholder="999888777" />
-          </div>
-        </div>
-
-        <div class="modal-actions">
-          <button class="btn-outline" (click)="modalMotoAbierto.set(false)">Cancelar</button>
-          <button class="btn-red" (click)="guardarMoto()">Guardar Unidad</button>
-        </div>
-      </div>
-    </div>
-  }
-
-  <!-- MODAL: GESTIÓN JERÁRQUICA DE USUARIOS -->
-  @if (modalUsuariosAbierto()) {
-    <div class="modal-backdrop" (click)="modalUsuariosAbierto.set(false)">
-      <div class="modal-box modal-lg" (click)="$event.stopPropagation()">
-        <h3>Gestión de Usuarios ({{ usuario()?.rol === 'super_admin' ? 'Clientes y Supervisores' : 'Mis Supervisores' }})</h3>
-
-        <div class="user-form-grid">
-          <input type="text" [(ngModel)]="formUser.nombre" placeholder="Nombre" />
-          <input type="email" [(ngModel)]="formUser.email" placeholder="Correo electrónico" />
-          <input type="password" [(ngModel)]="formUser.password" placeholder="Contraseña" />
-          <input type="text" [(ngModel)]="formUser.telegram_chat_id" placeholder="Telegram Chat ID (opcional)" />
-
-          @if (usuario()?.rol === 'super_admin') {
-            <select [(ngModel)]="formUser.rol">
-              <option value="admin">Rol: Admin (Cliente)</option>
-              <option value="supervisor">Rol: Supervisor</option>
-            </select>
-            @if (formUser.rol === 'supervisor') {
-              <select [(ngModel)]="formUser.admin_id">
-                <option [ngValue]="null">-- Asignar a Admin --</option>
-                @for (adm of listaAdmins(); track adm.id) {
-                  <option [ngValue]="adm.id">{{ adm.nombre }}</option>
-                }
-              </select>
-            }
-          }
-          <button class="btn-red" (click)="crearUsuario()">+ Crear Usuario</button>
-        </div>
-
-        <div class="table-container">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Nombre</th>
-                <th>Email</th>
-                <th>Rol</th>
-                <th>Admin ID</th>
-                <th>Telegram</th>
-                <th>Acción</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (u of usuariosLista(); track u.id) {
-                <tr>
-                  <td>{{ u.id }}</td>
-                  <td>{{ u.nombre }}</td>
-                  <td>{{ u.email }}</td>
-                  <td><span class="role-tag">{{ u.rol }}</span></td>
-                  <td>{{ u.admin_id ?? '-' }}</td>
-                  <td>{{ u.telegram_chat_id || 'No vinculado' }}</td>
-                  <td>
-                    @if (u.id !== usuario()?.id) {
-                      <button class="text-danger btn-link" (click)="eliminarUsuario(u.id)">Borrar</button>
-                    }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-
-        <div class="modal-actions">
-          <button class="btn-outline" (click)="modalUsuariosAbierto.set(false)">Cerrar</button>
-        </div>
-      </div>
-    </div>
-  }
-
-  <!-- MODAL: VINCULAR TELEGRAM -->
-  @if (modalTelegramAbierto()) {
-    <div class="modal-backdrop" (click)="modalTelegramAbierto.set(false)">
-      <div class="modal-box" (click)="$event.stopPropagation()">
-        <h3>Alertas Antirrobo por Telegram</h3>
-        <p class="help-text">
-          1. Abre tu bot en Telegram y envíale <b>/start</b>.<br>
-          2. Escribe a <b>&#64;userinfobot</b> en Telegram para obtener tu ID numérico.<br>
-          3. Pégalo abajo para recibir alertas en tiempo real cuando una moto en vigilancia se mueva.
-        </p>
-        <div class="form-group">
-          <label>Tu Telegram Chat ID</label>
-          <input type="text" [(ngModel)]="telegramChatInput" placeholder="Ej: 1458920314" />
-        </div>
-        <div class="modal-actions">
-          <button class="btn-outline" (click)="modalTelegramAbierto.set(false)">Cancelar</button>
-          <button class="btn-red" (click)="guardarTelegram()">Guardar Chat ID</button>
+        <div class="modal-footer">
+          <button class="btn-secondary" (click)="modalNuevaMotoAbierto.set(false)">Cancelar</button>
+          <button class="btn-primary" (click)="registrarNuevaMoto()">Guardar Unidad</button>
         </div>
       </div>
     </div>

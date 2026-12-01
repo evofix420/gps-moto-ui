@@ -1,35 +1,66 @@
-* {
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --bg-primary: #0B1120;
+  --bg-secondary: #0F172A;
+  --bg-card: #1E293B;
+  --border-color: #334155;
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --accent-cyan: #06B6D4;
+  --accent-green: #10B981;
+  --accent-red: #EF4444;
+  --accent-amber: #F59E0B;
+}
+
+*, *::before, *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  min-height: 100dvh;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-body {
-  background-color: #0B0F19;
-  color: #F3F4F6;
-  font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  overflow-x: hidden;
+/* Evita el zoom automático en Safari iOS y Chrome Android al tocar inputs */
+input, select, textarea, button {
+  font-family: inherit;
+  font-size: 16px;
 }
 
-/* Personalización de Popups de Leaflet en modo oscuro */
-.leaflet-popup-content-wrapper, .leaflet-popup-tip {
-  background: #111827 !important;
-  color: #F3F4F6 !important;
-  border: 1px solid #DC2626;
-  border-radius: 8px;
-}
-
-/* Scrollbar oscuro */
+/* Scrollbar sutil para paneles */
 ::-webkit-scrollbar {
   width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0B0F19;
+  background: var(--bg-secondary);
 }
 ::-webkit-scrollbar-thumb {
-  background: #374151;
+  background: var(--border-color);
   border-radius: 3px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #DC2626;
+
+/* Botones táctiles cómodos para Leaflet en celular */
+.leaflet-control-zoom a {
+  width: 38px !important;
+  height: 38px !important;
+  line-height: 38px !important;
+  font-size: 18px !important;
+  background-color: #0F172A !important;
+  color: #F8FAFC !important;
+  border-color: #334155 !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(11, 17, 32, 0.75) !important;
+  color: #94A3B8 !important;
+  font-size: 10px !important;
 }
